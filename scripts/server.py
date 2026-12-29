@@ -122,7 +122,7 @@ build_audit, gem_variant, pob4agents_check, damage_budget = register(mcp, unpack
 async def local_compare(code:str, skill:str="Frost Wall", second_code:str="",
                         swap_ring:Literal["","Ring 1","Ring 2"]="", details:bool=False,
                         extra_codes:list[str] | None=None)->dict:
-    """Read Solved Exile Calcs. Pass full export codes/XML or explicit user-provided public URLs (pobb.in/ID or experimental Solved Exile shares). Up to eight builds in input order: code, optional second_code, then extra_codes. Use swap_ring only with a single input. Fetch links before warmup. Only the demo warms the web app, then block network before importing builds. No login or online fallback. Check conditions using build_audit first. Direct hits only."""
+    """Read Solved Exile Calcs. Pass full export codes/XML or explicit user-provided public URLs (pobb.in/ID or experimental Solved Exile shares). Up to eight builds in input order: code, optional second_code, then extra_codes. Use swap_ring only with a single input. Fetch links before warmup. Only the demo warms the web app, then block network before importing builds. No login or online fallback. Check conditions using build_audit first. Compare matching skill parts separately. Use Average Damage for attacks including accuracy, MH/OH Average Hit for individual hits, Skill DoT DPS for damage over time. Do not sum phases or infer minion counts."""
     from isolated import compare
     global last
     if swap_ring and swap_ring not in ("Ring 1", "Ring 2"): raise ValueError("Invalid ring slot")

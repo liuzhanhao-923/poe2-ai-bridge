@@ -1,5 +1,6 @@
 """Read Solved Exile's visible English Calcs panel without using private APIs."""
 import re
+from time import monotonic
 from urllib.parse import urlsplit
 
 from samples import encode, sample
@@ -55,7 +56,31 @@ def skill_label(text):
     return next((line.strip() for line in text.splitlines() if line.strip()), "")
 
 
+def skill_parts(panel, chosen, part):
+    # Only interact with the selected skill's Calcs stat set. Other groups
+    # (e.g. conditions) can contain identically named buttons.
+    group = panel.get_by_role("radiogroup", name="Stat set: " + chosen, exact=True)
+    count = group.count()
+    if count > 1:
+        raise ValueError("Ambiguous skill stat set in Calcs.")
+    if not count:
+        if part:
+            raise ValueError("Requested skill part not available in Calcs.")
+        return group, [""]
+    names = group.get_by_role("radio").evaluate_all(
+        """els => els.map(el => (el.getAttribute('aria-label') || el.innerText || '').trim())"""
+    )
+    if not names or not all(names) or len(set(names)) != len(names):
+        raise ValueError("Cannot identify unique skill parts in Calcs.")
+    if part and part not in names:
+        raise ValueError("Requested skill part not available in Calcs.")
+    return group, [part] if part else names
+
+
 def read_parts(page, panel, skill, part="", details=False):
+    # The arsonist's exported gem name differs from its Calcs selector.
+    if skill == "Skeletal Arsonist":
+        skill = "Skeletal Arsonist Minion"
     select = panel.get_by_role("combobox", name="Skill", exact=True).first
     if skill and skill_label(select.inner_text()) != skill:
         select.click()
@@ -70,28 +95,47 @@ def read_parts(page, panel, skill, part="", details=False):
     if not chosen or (skill and chosen != skill):
         raise ValueError("Requested skill not selected in Calcs.")
     side = page.get_by_role("complementary", name="Build statistics")
-    phases = {"Frost Wall": ["Frost Wall", "Lightning-Infused"],
-              "Ice Nova": ["Ice Nova", "Cold-Infused"]}
-    parts = [part] if part else phases.get(chosen, [""])
+    minion = chosen in ("Skeletal Arsonist Minion", "Raise Zombie")
     result = {"skill": chosen, "parts": {}}
+    if minion:
+        actor = panel.get_by_role("group",name="Actor",exact=True).get_by_role("button",name="Minion",exact=True)
+        if actor.get_attribute("aria-pressed") != "true":
+            actor.click()
+            settle(page,panel)
+        if actor.get_attribute("aria-pressed") != "true":
+            raise ValueError("Could not verify minion actor.")
+        attack = panel.get_by_test_id("calcs-minion-skill-select").locator("option:checked").inner_text().strip()
+        if not attack:
+            raise ValueError("Missing minion attack.")
+        result.update(actor="Minion",minion_skill=attack,
+                      skill="Skeletal Arsonist" if chosen=="Skeletal Arsonist Minion" else chosen)
+    group, parts = skill_parts(panel, chosen, part)
     for name in parts:
         if name:
-            radio = panel.get_by_role("radio", name=name, exact=True)
+            radio = group.get_by_role("radio", name=name, exact=True)
             if radio.get_attribute("aria-checked") != "true":
                 radio.click()
                 settle(page, panel)
             if radio.get_attribute("aria-checked") != "true":
                 raise ValueError("Could not verify selected skill part.")
-        # The first group on import may be a trigger/buff with no hit value.
-        # Wait for hit data only after selecting the requested skill and part.
-        panel.get_by_text("Skill Average Hit", exact=True).first.wait_for(timeout=12000)
+        # A trigger/buff may have no damage until the requested skill and
+        # part are selected. Pure damage over time need not have a hit.
+        deadline = monotonic()+16
+        while True:
+            sidebar = "" if minion else side.inner_text()
+            parsed = extract(panel.inner_text(), sidebar)
+            if any(parsed["summary"].get(label) for label in
+                   ("Skill Average Hit", "MH Average Hit", "OH Average Hit", "Skill DoT DPS")):
+                break
+            if monotonic() >= deadline:
+                raise ValueError("No numeric hit or DoT data for the chosen skill part.")
+            page.wait_for_timeout(180)
         if skill_label(select.inner_text()) != chosen:
             raise ValueError("Calcs changed the selected skill during evaluation.")
-        sidebar = side.inner_text()
-        parsed = extract(panel.inner_text(), sidebar)
-        if not parsed["summary"].get("Skill Average Hit"):
-            raise ValueError("Missing average hit.")
-        result["parts"][name or "selected"] = parsed if details else parsed["summary"]
+        if minion and (actor.get_attribute("aria-pressed") != "true" or
+                panel.get_by_test_id("calcs-minion-skill-select").locator("option:checked").inner_text().strip()!=attack):
+            raise ValueError("Minion selection changed.")
+        result["parts"][name or (attack if minion else "selected")] = parsed if details else parsed["summary"]
     result["warnings"] = [
         line.strip() for line in sidebar.splitlines()
         if any(w in line.lower() for w in ("quest choices", "negative", "not met"))
@@ -130,16 +174,31 @@ def extract(lines, sidebar):
         **{kind + " Resist": number + r"%(?:\s*\([+−-]?[\d,.]+%\))?"
            for kind in ("Fire", "Cold", "Lightning", "Chaos")},
     }
+    # Preserve the panel's distinction between a successful hit and the
+    # expected damage of an attempt. Do not apply accuracy a second time.
+    units["Average Damage"] = number
+    units.update({"Attacks per second": number, "Casts per second":number, "Attack time": number+"s",
+                  "Attack Wind-up": number+"s", "Projectile Count": number,
+                  "Projectile Speed": number+"m/s", "Skill DoT DPS": number,
+                  "Skill Duration": number+"s"})
+    for hand in ("MH", "OH"):
+        units[hand + " Accuracy"] = number
+        units[hand + " Accuracy Needed"] = number
+        for field, unit in (("Average Hit", ""), ("Att. per second", "(?:/s)?"),
+                            ("Chance to Hit", "%"), ("Crit Chance", "%")):
+            units[hand + " " + field] = number + unit
     for label, value in zip(rows, rows[1:]):
         if label in units and re.fullmatch(units[label], value):
             stats.setdefault(label, value)
-    starts = [j + 1 for j, s in enumerate(rows) if s == "Skill Hit Damage"]
-    if starts:
+    for prefix, dest in (("Skill","hit_by_type"), ("MH","mh_hit_by_type"), ("OH","oh_hit_by_type")):
+        starts = [j + 1 for j, s in enumerate(rows) if s == prefix + " Hit Damage"]
+        if not starts:
+            continue
         values = ([rows[j] for j in starts if j < len(rows)] if len(starts) > 1
                   else rows[starts[0]:starts[0] + 6])
         if len(values) == 6 and all(re.fullmatch(interval, v) for v in values):
             types = ["total", "physical", "lightning", "cold", "fire", "chaos"]
-            stats["hit_by_type"] = dict(zip(types, values))
+            stats[dest] = dict(zip(types, values))
     # Keep the five columns tied to the actual table header, not to the
     # sidebar's different ordering. Fail closed on partial tables.
     columns = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]

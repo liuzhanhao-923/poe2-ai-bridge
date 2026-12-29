@@ -105,9 +105,19 @@ MCP 调用示意为 `local_compare(code=A, second_code=B, extra_codes=[C,D], ski
 
 把 `skill` 填成法术的英文全名。用公开的 95 级冰法档实测，异常状态释放组里的彗星（`Comet`）、活动炸弹（`Living Bomb`）和霜焰组里的元素解放（`Elemental Discharge`）都能单独读取。每批比较一个技能，换技能另跑一批。目标要已启用、名称唯一，且能在 Calcs 下拉框选到并显示平均击中。页面上的触发频率和单技能秒伤不等于整套构筑的实战秒伤。
 
+## 攻击、法术和持续伤害怎么看
+
+Calcs 有阶段选择时，工具逐段返回。闪电箭分 Projectile 和 Beam，碎骨分 Initial Strike 和 Shockwave。使用同一段对照，能否打到同一目标要另查。
+
+- 攻击看 MH / OH Average Hit（主手和副手命中时的平均伤害）、Chance to Hit（命中率）和 Att. per second（每秒攻击次数）。Average Damage 已考虑命中率。例如人工闪电箭的主手平均击中 3.5，命中率 82%，面板每次出手平均伤害 2.9。不能再乘一次命中率，也别直接把双手数字相加。
+- 法术击中读 Skill Average Hit。纯持续伤害读 Skill DoT DPS，传染示例为 60.1。Effective DoT Pool 是防御项。缺失字段不填零。
+- 火球测过 Projectile、Explosion 和 Firebolts 三段。Essence Drain 的 Projectile 要看平均击中，Damage over Time 要看持续伤害，后者显示的零击中不能代替持续伤害。
+- 召唤仅为有限验证。输入 Raise Zombie 或 Skeletal Arsonist，切到 Minion，只读当前选中的召唤物动作，实测分别是 Basic Attack 和 Fire Bomb。核对返回的 actor、minion_skill。这里的防御属于召唤物，resources 留空，不能拿来评价玩家生存。不自动轮换所有动作，不推算整群召唤物的实战输出。
+- 在项目目录运行 `.venv/Scripts/python.exe scripts/combat_samples.py bow --check`。可将 bow 换成 melee、dual、spell、dot，分别验证单锤、双持、冰墙、传染。人工样本只用于检查读数，不能当作角色配装建议。
+
 ## 什么时候要自己搭模拟
 
-- 普通攻击、法术直击只改一个数值，命中次数和覆盖率没变，先看面板。比较攻速、施法速度还要看单位时间内有效次数。持续伤害看层数、刷新、持续时间和覆盖率；召唤看存活数量与出手时间。这个网页读取器只支持能找到平均击中的面板，不覆盖所有持续伤、召唤或多阶段技能。
+- 普通攻击、法术直击只改一个数值，命中次数和覆盖率没变，先看面板。比较攻速、施法速度还要看单位时间内有效次数。持续伤害看层数、刷新、持续时间和覆盖率。召唤看存活数量与出手时间。网页需显示可识别的平均击中或持续伤害数值，无法覆盖所有技能。
 - 触发、冷却、冻结、投射物重叠、走位和缺蓝会改变每秒有效次数。先录同一目标的固定时窗，再算。比如 `damage_budget(hits=[100,500], counts=[20,3], seconds=10, costs=[120,80])` 得到 350 每秒伤害、20 每秒耗蓝。这里的 20 次和 3 次是举例输入。
 - 冰法实例见 [IceSim](https://github.com/liuzhanhao-923/poe2-icesim/tree/main/guide/v6)。解放只让已消耗异常生成对应基础，三份或四份冰霜基础一起参与转化和 Gain，最后再筛选输出。直接把 Solved Exile 最终冰伤乘三会连火转冰都多乘。该模型是单独的研究项目，这个 MCP 不会自动套用。
 - 想做预算排序可参考 [Next Upgrade](https://github.com/liuzhanhao-923/poe2-next-upgrade)。先排除缺属性、精魂、技能栏、抗性、词缀冲突的组合；再用同区服同赛季可比挂单的中位数估价。工具不查实时市集，不代买。
@@ -121,5 +131,5 @@ MCP 调用示意为 `local_compare(code=A, second_code=B, extra_codes=[C,D], ski
 - MCP 不接本机路径，AI 客户端能看到你给它的内容，包括变体码里保留的原始字段。敏感档案优先本地用 CLI，仅把摘要提供给 AI。不要分享自己的 mcp.local.json、.venv、日志、账号、备注或原始导出。
 - 实时读取需要用人工示例在线加载官方网页，然后在新的临时浏览器上下文阻断网络，才导入实际构筑；不读取已登录浏览器，不自动发布，不在失败后改成在线导入。它依赖第三方网页代码，不能当作独立的离线安装包。用本地码或 XML 检查、对照、生成戒指或宝石副本、读内置记录和做已知命中次数的算术都不需要联网。
 - 用 `python -B -m unittest discover -s tests` 做离线回归，用 `python scripts/check.py` 测 MCP，加 `--live` 测官网，加 `--pob` 测可选 CLI，均用包内虚拟环境的 Python。网页卡住先确认英文页面、Chrome 可启动、能加载公开资源。请单次运行，两次间隔至少 6 秒。
-- 选错技能或同名组冲突时，先在副本中仅保留一个目标主技能组。冰墙分普通和闪电灌注，冰霜新星分普通和冰灌注，其他技能只读所选阶段。触发组里的子法术和自定义配置需在原工具核对，读不到就停，别用侧栏总秒伤代替。
+- 同名组冲突时先在副本中消除歧义。仅枚举当前技能的 Stat set 单选项，不自动切换装备、目标或场景。读不到时别用侧栏总秒伤代替。
 - 这是第三方参考实现，页面改版可能需要调整 scripts/engine.py 和 scripts/isolated.py。已在 Windows、Python 3.12 和 Chrome 实测，其他平台未实测。
