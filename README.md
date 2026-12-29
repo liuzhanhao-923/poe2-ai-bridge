@@ -1,8 +1,23 @@
-# PoE2 AI Bridge · 让 AI 帮你比较两套配装
+# PoE2 AI Bridge · 给 AI 接上 Solved Exile
 
-把一份 PoB2 导出码交给 AI，先让它说清装备和天赋，再用 Solved Exile 做同条件对照。支持标准 MCP 和命令行。个人制作的非官方工具，适配英文 Calcs 页面。示例用冰墙，换成你的主技能也可以做。
+让 AI 先查两套构筑的装备、技能和天赋改了哪里，再用 Solved Exile 对比同一技能的平均击中、耗蓝和魔力回复。比如换上转冰戒，平均击中没变，伤害类型变了，每秒回蓝还少了 8.3。
+
+**不用安装或打开桌面版 PoB2。** 在 [Solved Exile](https://app.solvedexile.com/poe2) 打开构筑，点 **Share → Copy build code**，或直接给 AI 一个公开的 `https://pobb.in/构筑ID` 链接。面板数值来自 Solved Exile 的英文 Calcs。PoB2 是这里通用的构筑格式，另装 pob4agents 只用于可选的结构核对。支持标准 MCP 和命令行，非官方项目。
 
 **想先看看效果？** 下载后双击 [开始这里.html](开始这里.html)，不用装任何东西就能看一次实跑记录。想自己跑，先试内置角色。这个包不含游戏客户端、PoB2 程序或任何真人角色。
+
+## 哪些输入能用
+
+| 手里有什么 | 怎么给 AI | 能做什么 |
+|---|---|---|
+| Solved Exile 当前构筑 | Share → Copy build code，或 More export options → Download .xml | 读结构、对照差异、读实时面板。两种都用自带冰墙角色做过导出回读 |
+| 公开 pobb.in 链接 | 直接给 `https://pobb.in/ID` 或末尾加 `/raw`，去掉查询参数 | 下载完整构筑后按同样流程处理，测试了三份公开 PoE2 构筑 |
+| 兼容的 PoB2 完整码或 XML | 把码交给 MCP，或者在本机用 CLI 读文件 | 根节点要是 PathOfBuilding2，含 Build。桌面版也能用作导出来源 |
+| 游戏内规划器 | Solved Exile 的 Download .build 或 Copy file contents | 仅 inspect，列升华、天赋和武器组编号、技能及装备文本。不能凭这些字段还原完整面板 |
+| Solved Exile 分享网址 | 优先打开后复制构筑码 | 实验性读取公开页面内嵌的完整码，只有摘要时停止。只用模拟页面做了测试，不能保证网址都能读 |
+| poe.ninja 角色页 | 若页面提供兼容的完整 PoB2 码，可复制后再试 | 暂不直读角色网址，未用真人天梯档做来源验证 |
+
+不要把角色名、截图、游戏内规划器 JSON 或分享页的摘要当作完整构筑。换装后要重新导出。详见 [Solved Exile 的分享说明](https://app.solvedexile.com/manual/sharing)。
 
 ## 三分钟上手
 
@@ -24,19 +39,32 @@ Windows PowerShell 在解压目录执行。其他平台把下文 .venv/Scripts/p
 .venv/Scripts/python.exe scripts/cli.py audit demo-rare --second demo-cotb
 # 读预先记录的面板，不启动浏览器
 .venv/Scripts/python.exe scripts/cli.py example
-# 实时运行官方网页，首次加载需要网络
+# 实时运行官方网页，每次启动要联网预加载
 .venv/Scripts/python.exe scripts/cli.py compare demo-rare --ring 1
 # 用你自己保存的两份 XML 或纯文本导出码，技能用英文名
 .venv/Scripts/python.exe scripts/cli.py compare A.xml --second B.xml --skill "Ice Nova"
 ```
 
-导出码从 PoB2 的 Import/Export Build 复制完整字符串，或用保存的 XML。pobb.in 网页地址、角色名和图片不能直接当导出码。先在原工具导入再导出。通常不需要把 PoB2 开着。可选的 [pob4agents 接法与版本限制](POB2.md) 只用来独立核对结构，数值统一来自 [Solved Exile](https://app.solvedexile.com/poe2)。本地导出码不会自动更新，换装后重新导出。
+把下面命令中的 ID 换成你要读的公开构筑编号。CLI 在本机读取文件路径或明确写在参数里的网址，MCP 接收构筑内容或网址，不读取你机器上的任意路径。
+
+```powershell
+.venv/Scripts/python.exe scripts/cli.py inspect "https://pobb.in/ID"
+.venv/Scripts/python.exe scripts/cli.py audit A.xml --second "https://pobb.in/ID"
+.venv/Scripts/python.exe scripts/cli.py compare A.xml --second "https://pobb.in/ID" --skill "Ice Nova"
+.venv/Scripts/python.exe scripts/cli.py inspect "角色.build"
+```
+
+**可以直接发给 AI**
+
+> 用 poe2-ai-bridge 检查我给的这两份构筑。先用 build_audit 核对武器组、技能和战斗条件，列出会影响比较的差异，再用 local_compare 读同一主技能的面板。检查耗蓝、回复和伤害类型。条件不一致就说清原因，别直接比较总秒伤。只读我明确提供的链接，别上传角色或发布分享。
+
+看差异不要求浏览器。实时读数会启动独立的无界面浏览器，固定主技能，不自动替你调平两个角色的条件。触发频率、重叠和实战覆盖需要另算。可选的 [pob4agents 接法与版本限制](POB2.md) 不影响以上功能。
 
 ## AI 实际调用什么
 
 | 工具 | 输入与用途 |
 |---|---|
-| inspect_pob2 | 单份 code，列角色、戒指、技能组和宝石等级 |
+| inspect_pob2 | 单份完整输入列角色、戒指、技能组和宝石等级，规划器 JSON 只列结构 |
 | build_audit | code、可选 second_code，列武器组、槽位、珠宝、技能、树节点和部分条件差异。不能证明装备词缀合法 |
 | pob4agents_check | 可选，本机 pob2 CLI 离线解析。没装可以跳过 |
 | ring_variant | 在副本上将 Ring 1 或 Ring 2 换成示例转冰戒，返回 B 码 |
@@ -68,8 +96,12 @@ Windows PowerShell 在解压目录执行。其他平台把下文 .venv/Scripts/p
 
 ## 隐私与排错
 
-- MCP 只吃构筑码或 XML，AI 客户端能看到你给它的内容，包括变体码里保留的原始字段。敏感档案优先本地用 CLI，仅把摘要提供给 AI。不要分享自己的 mcp.local.json、.venv、日志、账号、备注或原始导出。
-- 实时读取需要用人工示例在线加载官方网页，然后在新的临时浏览器上下文阻断网络，才导入实际构筑；不读取已登录浏览器，不自动发布，不在失败后改成在线导入。它依赖第三方网页代码，不能当作独立的离线安装包。需要完全断网时只用 inspect、audit、example。
-- 用 `python scripts/check.py` 测 MCP，加 `--live` 测官网，加 `--pob` 测可选 CLI，均用包内虚拟环境的 Python。网页卡住先确认英文页面、Chrome 可启动、能加载公开资源。请单次运行，两次间隔至少 6 秒。
-- 选错技能或同名组冲突时，先在副本中仅保留一个目标主技能组。冰墙会分普通和闪电灌注，其他技能只读所选阶段。触发组里的子法术和自定义配置需在原工具核对，读不到就停，别用侧栏总秒伤代替。
+- 只有明确给出的受支持网址才触发构筑下载。仅向 pobb.in 或 app.solvedexile.com 发匿名 HTTPS GET，不带 Cookie、不跟重定向、不递归访问构筑里的链接。网站能看到你请求的链接和 IP。CLI 不跟随文件或标准输入里的网址。下载失败直接停止。
+- Solved Exile 分享网址仅尝试 `https://app.solvedexile.com/b/ID`、`/u/作者/名称` 和 `/poe2#b=ID` 的标准英文标识。只接受页面公开数据中能明确读到的单份完整构筑。不要为测试创建新分享，直接用 Copy build code 即可。
+
+
+- MCP 不接本机路径，AI 客户端能看到你给它的内容，包括变体码里保留的原始字段。敏感档案优先本地用 CLI，仅把摘要提供给 AI。不要分享自己的 mcp.local.json、.venv、日志、账号、备注或原始导出。
+- 实时读取需要用人工示例在线加载官方网页，然后在新的临时浏览器上下文阻断网络，才导入实际构筑；不读取已登录浏览器，不自动发布，不在失败后改成在线导入。它依赖第三方网页代码，不能当作独立的离线安装包。用本地码或 XML 检查、对照、生成戒指或宝石副本、读内置记录和做已知命中次数的算术都不需要联网。
+- 用 `python -B -m unittest discover -s tests` 做离线回归，用 `python scripts/check.py` 测 MCP，加 `--live` 测官网，加 `--pob` 测可选 CLI，均用包内虚拟环境的 Python。网页卡住先确认英文页面、Chrome 可启动、能加载公开资源。请单次运行，两次间隔至少 6 秒。
+- 选错技能或同名组冲突时，先在副本中仅保留一个目标主技能组。冰墙分普通和闪电灌注，冰霜新星分普通和冰灌注，其他技能只读所选阶段。触发组里的子法术和自定义配置需在原工具核对，读不到就停，别用侧栏总秒伤代替。
 - 这是第三方参考实现，页面改版可能需要调整 scripts/engine.py 和 scripts/isolated.py。已在 Windows、Python 3.12 和 Chrome 实测，其他平台未实测。

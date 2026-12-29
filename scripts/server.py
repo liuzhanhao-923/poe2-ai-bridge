@@ -3,12 +3,15 @@ from pathlib import Path
 import os, argparse
 import asyncio
 import base64, zlib, json, threading, time
+from xml.etree.ElementTree import ParseError
 from typing import Literal
 from defusedxml.ElementTree import fromstring
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from samples import sample, encode, COTB
 from tools_extra import register
+from public_build import is_url, read_public, SE_HELP
+from planner import read_planner
 
 HERE=Path(__file__).resolve().parent
 PORT=int(os.environ.get("SOLVED_EXILE_PORT","16221"))
@@ -19,16 +22,25 @@ mcp=FastMCP("PoE2 AI Bridge",host="127.0.0.1",port=PORT,stateless_http=True,json
 lock=threading.Lock()
 last=0.0
 def unpack(code):
-    if not isinstance(code,str) or not 7<len(code)<260000: raise ValueError("Need a PoB2 code, not a path or URL.")
+    if not isinstance(code,str) or not 7<len(code)<260000: raise ValueError("Need a full PoE2 code, XML or supported public URL.")
     code=code.strip().lstrip("\ufeff")
-    if code in ("demo-rare","demo-cotb"): return sample(code=="demo-cotb")
-    if code.startswith("<"): raw=code.encode()
-    else:
-        binary=base64.b64decode("".join(code.split())+"="*(-len("".join(code.split()))%4), altchars=b"-_",validate=True)
-        z=zlib.decompressobj()
-        raw=z.decompress(binary,1500000)
-        if not z.eof or z.unused_data: raise ValueError("Invalid or oversized PoB export")
-    root=fromstring(raw,forbid_dtd=True)
+    remote=is_url(code)
+    if remote:
+        code=read_public(code)
+    elif code in ("demo-rare","demo-cotb"): return sample(code=="demo-cotb")
+    if code.startswith("{"):
+        raise ValueError("Planner JSON is inspect-only. For Calcs or audit use Share > Copy build code or Download .xml.")
+    try:
+        if code.startswith("<"): raw=code.encode()
+        else:
+            compact="".join(code.split())
+            binary=base64.b64decode(compact+"="*(-len(compact)%4), altchars=b"-_",validate=True)
+            z=zlib.decompressobj()
+            raw=z.decompress(binary,1500000)
+            if not z.eof or z.unused_data: raise ValueError("Invalid or oversized PoB export")
+        root=fromstring(raw,forbid_dtd=True)
+    except (ParseError, ValueError, zlib.error, LookupError):
+        raise ValueError("Invalid or oversized PoE2 export. " + (SE_HELP if remote else "Check the complete code/XML.")) from None
     if root.tag!="PathOfBuilding2" or root.find("Build") is None: raise ValueError("Expected PathOfBuilding2")
     return root
 
@@ -54,7 +66,9 @@ def groups(root):
 
 @mcp.tool()
 def inspect_pob2(code:str)->dict:
-    """Offline. Inspect one PoB2 code/XML, demo-rare or demo-cotb. Does not read files or contact Solved Exile."""
+    """Inspect Solved Exile/PoB2 code or XML, planner JSON (summary only), demo-rare or demo-cotb. Only explicit user-supplied URLs fetch online: https://pobb.in/ID or experimental app.solvedexile.com/b/ and /u/ shares. Never follow links in imported content."""
+    if code.lstrip("\ufeff \t\r\n").startswith("{"):
+        return read_planner(code)
     root=unpack(code)
     b=root.find('Build')
     return {"build":{k:b.get(k) for k in ("className","ascendClassName","level","mainSocketGroup")},
@@ -63,7 +77,7 @@ def inspect_pob2(code:str)->dict:
 
 @mcp.tool()
 def ring_variant(code:str, slot:Literal["Ring 1","Ring 2"])->dict:
-    """Offline. Make a separate PoB2 code with mid-roll Call of the Brotherhood, preserving the original. No upload."""
+    """Only user-supplied public links go online. Make a separate PoB2 code with mid-roll Call of the Brotherhood, preserving the original. No upload."""
     root=unpack(code)
     original=rings(root).get(slot)
     if original is None: raise ValueError("Choose an occupied ring slot")
@@ -105,18 +119,27 @@ build_audit, gem_variant, pob4agents_check, damage_budget = register(mcp, unpack
 @mcp.tool()
 async def local_compare(code:str, skill:str="Frost Wall", second_code:str="",
                         swap_ring:Literal["","Ring 1","Ring 2"]="", details:bool=False)->dict:
-    """Use local Solved Exile Calcs. Needs Chrome and web access for initial app load with a synthetic sample only. Imports occur after blocking network access. No login, publishing, or online fallback. Pass PoB2 codes/XML. Use either second_code or swap_ring (mid-roll Call of the Brotherhood). Results in input order. Direct hits only, not trigger or overlap simulation."""
+    """Read Solved Exile Calcs. Pass full export codes/XML or explicit user-provided public URLs (pobb.in/ID or experimental Solved Exile shares). Fetch links before warmup. Only the demo warms the web app, then block network before importing builds. No login or online fallback. Use either second_code or swap_ring. Check conditions using build_audit first. Direct hits only."""
     from isolated import compare
     global last
     if swap_ring and swap_ring not in ("Ring 1", "Ring 2"): raise ValueError("Invalid ring slot")
     if second_code and swap_ring: raise ValueError("Use second_code or swap_ring, not both.")
-    if swap_ring: second_code=ring_variant(code,swap_ring)["pob_code"]
-    builds=[prepare(unpack(c),skill) for c in (code,second_code) if c]
-    if not builds or not code: raise ValueError("Provide a PoB2 build.")
+    if not code: raise ValueError("Provide a PoE2 build.")
     if not lock.acquire(False): return {"error":"A simulation is already running."}
     try:
         if time.monotonic()-last<6: return {"error":"Wait six seconds between runs."}
         last=time.monotonic()
+        def inputs():
+            first=unpack(code)
+            result=[prepare(first,skill)]
+            if swap_ring:
+                other=ring_variant(encode(first),swap_ring)["pob_code"]
+                result.append(prepare(unpack(other),skill))
+            elif second_code:
+                other=encode(first) if code==second_code else second_code
+                result.append(prepare(unpack(other),skill))
+            return result
+        builds=await asyncio.to_thread(inputs)
         return await asyncio.to_thread(compare,builds,skill,details)
     except Exception as e:
         return {"error":type(e).__name__,"message":str(e)[:160] if isinstance(e,ValueError) else "Local Calcs failed. No online fallback."}

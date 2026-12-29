@@ -41,10 +41,10 @@ def register(mcp, unpack, active, groups, item_text, prepare):
 
     @mcp.tool()
     def build_audit(code:str, second_code:str="")->dict:
-        """Offline active equipment, tree IDs, jewel sockets, weapon sets, skills and config inputs. With B, show changed sections. Not legality validation. Omitted data includes custom mods."""
+        """Only explicit user-provided public links go online. Active equipment, tree IDs, jewel sockets, weapon sets, skills and config inputs. With B, show changed sections. Not legality validation. Omitted data includes custom mods."""
         a = describe(unpack(code))
         if not second_code: return a
-        b = describe(unpack(second_code))
+        b = a if code == second_code else describe(unpack(second_code))
         delta = {}
         for k in a:
             if a[k] == b[k]: continue
@@ -55,7 +55,7 @@ def register(mcp, unpack, active, groups, item_text, prepare):
 
     @mcp.tool()
     def gem_variant(code:str, group:int, gem:int, level:int)->dict:
-        """Offline. Change exactly one existing gem level in a copy. Group and gem indices start at 1. Verify legal levels and requirements before using."""
+        """Only user-supplied public links go online. Change exactly one existing gem level in a copy. Group and gem indices start at 1. Verify legal levels and requirements before using."""
         root=unpack(code)
         skills=groups(root)
         if not 1<=group<=len(skills): raise ValueError("Unknown group")
@@ -68,7 +68,7 @@ def register(mcp, unpack, active, groups, item_text, prepare):
 
     @mcp.tool()
     def pob4agents_check(code:str)->dict:
-        """Optional. Inspect a sanitized PoB2 build using the locally installed pob4agents CLI."""
+        """Optional. Only explicit user-provided public links go online. Inspect a sanitized PoB2 build using the locally installed pob4agents CLI."""
         from pob_adapter import inspect_pob4agents
         return inspect_pob4agents(ET.tostring(prepare(unpack(code),""),encoding="unicode"))
 

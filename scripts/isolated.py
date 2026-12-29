@@ -19,6 +19,15 @@ def compare(builds, skill, details=False):
     with session() as (ctx, page):
         assets = {}
 
+        def warmup_only(route):
+            url = urlsplit(route.request.url)
+            if (route.request.method == "GET" and url.scheme == "https"
+                    and url.netloc == "app.solvedexile.com"):
+                route.continue_()
+            else:
+                route.abort()
+
+        ctx.route("**/*", warmup_only)
         def observe(response):
             if response.status == 200 and public_asset(response.url):
                 assets[response.url] = response
@@ -51,6 +60,7 @@ def compare(builds, skill, details=False):
 
         ctx.set_offline(True)
         ctx.route("**/*", intercept)
+        ctx.unroute("**/*", warmup_only)
         page.set_default_timeout(12000)
         out = []
         for root in builds:

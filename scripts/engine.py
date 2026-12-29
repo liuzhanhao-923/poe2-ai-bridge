@@ -14,12 +14,9 @@ def check_origin(page):
 
 
 def activate(page):
-    page.goto(ORIGIN + "/", wait_until="domcontentloaded")
+    page.goto(ORIGIN + "/poe2", wait_until="domcontentloaded", timeout=55000)
     check_origin(page)
-    link = page.get_by_role("link", name="Path of Exile 2", exact=True)
-    radio = page.get_by_role("radio", name="Path of Exile 2", exact=True)
-    link.or_(radio).first.click()
-    page.get_by_role("button", name="Paste a build code", exact=True).click()
+    page.get_by_role("button", name="Paste a build code", exact=True).click(timeout=55000)
 
 
 def settle(page, panel):
@@ -28,7 +25,6 @@ def settle(page, panel):
     page.get_by_role("status", name="Recalculating build").first.wait_for(
         state="hidden", timeout=14000
     )
-    panel.get_by_text("Skill Average Hit", exact=True).first.wait_for(timeout=12000)
 
 
 def submit(page, root=None):
@@ -54,21 +50,29 @@ def submit(page, root=None):
     return panel
 
 
+def skill_label(text):
+    # Weapon set and equipment source appear on separate lines in full builds.
+    return next((line.strip() for line in text.splitlines() if line.strip()), "")
+
+
 def read_parts(page, panel, skill, part="", details=False):
     select = panel.get_by_role("combobox", name="Skill", exact=True).first
-    if skill and select.inner_text().strip() != skill:
+    if skill and skill_label(select.inner_text()) != skill:
         select.click()
-        option = page.get_by_role("option", name=skill, exact=True)
-        option.first.wait_for(state="visible")
-        if option.count() != 1:
-            raise ValueError("The requested skill is not unique.")
-        option.click()
+        options = page.get_by_role("option", name=re.compile("^" + re.escape(skill) + r"(?:\s|$)"))
+        options.first.wait_for(state="visible")
+        matches = [i for i, text in enumerate(options.all_inner_texts()) if skill_label(text) == skill]
+        if len(matches) != 1:
+            raise ValueError("No unique matching skill in Calcs.")
+        options.nth(matches[0]).click()
         settle(page, panel)
-    chosen = select.inner_text().strip()
+    chosen = skill_label(select.inner_text())
     if not chosen or (skill and chosen != skill):
         raise ValueError("Requested skill not selected in Calcs.")
     side = page.get_by_role("complementary", name="Build statistics")
-    parts = [part] if part or chosen != "Frost Wall" else ["Frost Wall", "Lightning-Infused"]
+    phases = {"Frost Wall": ["Frost Wall", "Lightning-Infused"],
+              "Ice Nova": ["Ice Nova", "Cold-Infused"]}
+    parts = [part] if part else phases.get(chosen, [""])
     result = {"skill": chosen, "parts": {}}
     for name in parts:
         if name:
@@ -78,6 +82,11 @@ def read_parts(page, panel, skill, part="", details=False):
                 settle(page, panel)
             if radio.get_attribute("aria-checked") != "true":
                 raise ValueError("Could not verify selected skill part.")
+        # The first group on import may be a trigger/buff with no hit value.
+        # Wait for hit data only after selecting the requested skill and part.
+        panel.get_by_text("Skill Average Hit", exact=True).first.wait_for(timeout=12000)
+        if skill_label(select.inner_text()) != chosen:
+            raise ValueError("Calcs changed the selected skill during evaluation.")
         sidebar = side.inner_text()
         parsed = extract(panel.inner_text(), sidebar)
         if not parsed["summary"].get("Skill Average Hit"):
