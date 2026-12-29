@@ -1,0 +1,134 @@
+{
+  "mode": "official web app, online warmup with synthetic build, offline imports",
+  "builds": [
+    {
+      "skill": "Frost Wall",
+      "parts": {
+        "Frost Wall": {
+          "Skill Average Hit": "90.2",
+          "Skill DPS": "30.03",
+          "Crit Chance": "11%",
+          "Gem Level": "17",
+          "Mana Cost": "58",
+          "Skill Cooldown": "3.003s",
+          "Radius": "2m",
+          "Flammability Buildup": "0.1%",
+          "Source Cold": "130–195",
+          "Ignite Duration": "5s",
+          "Chance to Shock": "0%",
+          "Freeze Buildup": "0%",
+          "Freeze Consumptions": "3",
+          "hit_by_type": {
+            "total": "65–98",
+            "physical": "0–0",
+            "lightning": "0–0",
+            "cold": "65–98",
+            "fire": "0–0",
+            "chaos": "0–0"
+          },
+          "resources": {
+            "Life": "1,008",
+            "Energy shield": "98",
+            "Mana": "704",
+            "Spirit": "100",
+            "Mana regen": "42.2"
+          }
+        },
+        "Lightning-Infused": {
+          "Skill Average Hit": "88.3",
+          "Skill DPS": "29.4",
+          "Crit Chance": "9%",
+          "Gem Level": "17",
+          "Mana Cost": "58",
+          "Skill Cooldown": "3.003s",
+          "Radius": "2m",
+          "Secondary Radius": "2.8m",
+          "Chance to Shock": "0%",
+          "hit_by_type": {
+            "total": "8–154",
+            "physical": "0–0",
+            "lightning": "8–154",
+            "cold": "0–0",
+            "fire": "0–0",
+            "chaos": "0–0"
+          },
+          "resources": {
+            "Life": "1,008",
+            "Energy shield": "98",
+            "Mana": "704",
+            "Spirit": "100",
+            "Mana regen": "42.2"
+          }
+        }
+      },
+      "warnings": []
+    },
+    {
+      "skill": "Frost Wall",
+      "parts": {
+        "Frost Wall": {
+          "Skill Average Hit": "90.2",
+          "Skill DPS": "30.03",
+          "Crit Chance": "11%",
+          "Gem Level": "17",
+          "Mana Cost": "58",
+          "Skill Cooldown": "3.003s",
+          "Radius": "2m",
+          "Flammability Buildup": "0.1%",
+          "Source Cold": "130–195",
+          "Ignite Duration": "5s",
+          "Chance to Shock": "0%",
+          "Freeze Buildup": "0%",
+          "Freeze Consumptions": "3",
+          "hit_by_type": {
+            "total": "65–98",
+            "physical": "0–0",
+            "lightning": "0–0",
+            "cold": "65–98",
+            "fire": "0–0",
+            "chaos": "0–0"
+          },
+          "resources": {
+            "Life": "1,008",
+            "Energy shield": "98",
+            "Mana": "651",
+            "Spirit": "100",
+            "Mana regen": "33.9"
+          }
+        },
+        "Lightning-Infused": {
+          "Skill Average Hit": "88.3",
+          "Skill DPS": "29.4",
+          "Crit Chance": "9%",
+          "Gem Level": "17",
+          "Mana Cost": "58",
+          "Skill Cooldown": "3.003s",
+          "Radius": "2m",
+          "Secondary Radius": "2.8m",
+          "Flammability Buildup": "0%",
+          "Source Cold": "16–308",
+          "Ignite Duration": "5s",
+          "Chance to Shock": "0%",
+          "Freeze Buildup": "0%",
+          "Freeze Consumptions": "3",
+          "hit_by_type": {
+            "total": "8–154",
+            "physical": "0–0",
+            "lightning": "0–0",
+            "cold": "8–154",
+            "fire": "0–0",
+            "chaos": "0–0"
+          },
+          "resources": {
+            "Life": "1,008",
+            "Energy shield": "98",
+            "Mana": "651",
+            "Spirit": "100",
+            "Mana regen": "33.9"
+          }
+        }
+      },
+      "warnings": []
+    }
+  ]
+}
