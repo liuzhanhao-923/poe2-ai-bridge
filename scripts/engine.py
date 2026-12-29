@@ -14,9 +14,9 @@ def check_origin(page):
 
 
 def activate(page):
-    page.goto(ORIGIN + "/poe2", wait_until="domcontentloaded", timeout=55000)
+    page.goto(ORIGIN + "/poe2", wait_until="commit", timeout=90000)
     check_origin(page)
-    page.get_by_role("button", name="Paste a build code", exact=True).click(timeout=55000)
+    page.get_by_role("button", name="Paste a build code", exact=True).click(timeout=150000)
 
 
 def settle(page, panel):
@@ -109,7 +109,7 @@ def extract(lines, sidebar):
         ]
 
     rows = clean(lines)
-    number = r"-?\d[\d,]*(?:\.\d+)?"
+    number = r"[−-]?\d[\d,]*(?:\.\d+)?"
     interval = number + r"[\u2013-]" + number
     stats = {}
     units = {
@@ -122,6 +122,13 @@ def extract(lines, sidebar):
         "Energy per Shock": number, "Energy per Ignite": number,
         "Energy per Freeze": number, "Energy Required": number,
         "Freeze Consumptions": number,
+        "Mana per second": number, "Time to Freeze": number + "s",
+        "Attack/cast rate": number + "/s", "Ignite DPS": number,
+        "Recharge Rate": number, "Recharge Delay": number + "s",
+        "Recharge Time": number + "s", "Effective Hit Pool": number,
+        "Hits before death": number, "Time before death": number + "s",
+        **{kind + " Resist": number + r"%(?:\s*\([+−-]?[\d,.]+%\))?"
+           for kind in ("Fire", "Cold", "Lightning", "Chaos")},
     }
     for label, value in zip(rows, rows[1:]):
         if label in units and re.fullmatch(units[label], value):
@@ -133,6 +140,21 @@ def extract(lines, sidebar):
         if len(values) == 6 and all(re.fullmatch(interval, v) for v in values):
             types = ["total", "physical", "lightning", "cold", "fire", "chaos"]
             stats["hit_by_type"] = dict(zip(types, values))
+    # Keep the five columns tied to the actual table header, not to the
+    # sidebar's different ordering. Fail closed on partial tables.
+    columns = ["Physical", "Lightning", "Cold", "Fire", "Chaos"]
+    for label in ("Maximum Hit Taken", "Effective DoT Pool"):
+        for j, row in enumerate(rows):
+            if row != label:
+                continue
+            values = rows[j+1:j+6]
+            if len(values) != 5 or not all(re.fullmatch(number, v) for v in values):
+                continue
+            for k in range(j-5, max(-1, j-32), -1):
+                header = rows[k:k+5]
+                if sorted(header) == sorted(columns):
+                    stats[label] = dict(zip(map(str.lower, header), values))
+                    break
     info = clean(sidebar)
     res = {}
     for label, value in zip(info, info[1:]):
@@ -140,4 +162,4 @@ def extract(lines, sidebar):
             if re.fullmatch(number, value):
                 res.setdefault(label, value)
     stats["resources"] = res
-    return {"summary": stats, "calcs": lines[:4200], "truncated": len(lines) > 4200}
+    return {"summary": stats, "calcs": lines, "truncated": False}

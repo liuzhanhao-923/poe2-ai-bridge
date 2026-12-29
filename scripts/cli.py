@@ -30,7 +30,7 @@ sim.add_argument("input")
 sim.add_argument("--skill",default="Frost Wall")
 sim.add_argument("--details",action="store_true")
 g=sim.add_mutually_exclusive_group()
-g.add_argument("--second")
+g.add_argument("--second",action="append",default=[],help="Repeat for up to seven additional builds, in order.")
 g.add_argument("--ring",choices=["1","2"])
 a=p.parse_args()
 try:
@@ -40,7 +40,10 @@ try:
         data=pob4agents_check(read(a.input)) if a.action=="pob" else build_audit(read(a.input),read(a.second) if a.second else "")
     elif a.action=="inspect": data=inspect_pob2(read(a.input))
     else:
-        data=asyncio.run(local_compare(read(a.input),a.skill,read(a.second) if a.second else "","Ring "+a.ring if a.ring else "",a.details))
+        if len(a.second)>7: raise ValueError("Compare at most eight builds at once.")
+        if [a.input,*a.second].count("-")>1: raise ValueError("Only one input can use stdin.")
+        data=asyncio.run(local_compare(read(a.input),a.skill,swap_ring="Ring "+a.ring if a.ring else "",
+                                       details=a.details,extra_codes=[read(s) for s in a.second]))
 except (ValueError,OSError,KeyError,IndexError,TypeError) as e:
     data={"error":str(e) if isinstance(e,ValueError) else "Cannot read local input or build structure."}
 print(json.dumps(data,indent=2,ensure_ascii=True))

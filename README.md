@@ -1,6 +1,6 @@
 # PoE2 AI Bridge · 给 AI 接上 Solved Exile
 
-让 AI 先查两套构筑的装备、技能和天赋改了哪里，再用 Solved Exile 对比同一技能的平均击中、耗蓝和魔力回复。比如换上转冰戒，平均击中没变，伤害类型变了，每秒回蓝还少了 8.3。
+让 AI 把几种换装和天赋方案放在一起，用 Solved Exile 算清楚伤害、生存和魔力续航各差多少。比如换上转冰戒，冰墙平均击中没变，伤害类型变了，每秒回蓝还少了 8.3。
 
 **不用安装或打开桌面版 PoB2。** 在 [Solved Exile](https://app.solvedexile.com/poe2) 打开构筑，点 **Share → Copy build code**，或直接给 AI 一个公开的 `https://pobb.in/构筑ID` 链接。面板数值来自 Solved Exile 的英文 Calcs。PoB2 是这里通用的构筑格式，另装 pob4agents 只用于可选的结构核对。支持标准 MCP 和命令行，非官方项目。
 
@@ -43,6 +43,8 @@ Windows PowerShell 在解压目录执行。其他平台把下文 .venv/Scripts/p
 .venv/Scripts/python.exe scripts/cli.py compare demo-rare --ring 1
 # 用你自己保存的两份 XML 或纯文本导出码，技能用英文名
 .venv/Scripts/python.exe scripts/cli.py compare A.xml --second B.xml --skill "Ice Nova"
+# 一次加载，依次读原档和三份副本
+.venv/Scripts/python.exe scripts/cli.py compare A.xml --second B.xml --second C.xml --second D.xml --skill "Ice Nova" --details
 ```
 
 把下面命令中的 ID 换成你要读的公开构筑编号。CLI 在本机读取文件路径或明确写在参数里的网址，MCP 接收构筑内容或网址，不读取你机器上的任意路径。
@@ -69,7 +71,7 @@ Windows PowerShell 在解压目录执行。其他平台把下文 .venv/Scripts/p
 | pob4agents_check | 可选，本机 pob2 CLI 离线解析。没装可以跳过 |
 | ring_variant | 在副本上将 Ring 1 或 Ring 2 换成示例转冰戒，返回 B 码 |
 | gem_variant | 在副本上改宝石等级，group 和 gem 都从 1 开始。先看原组，手动核实宝石最低等级和装备要求 |
-| local_compare | 单份或两份 code。second_code 和 swap_ring 二选一。固定相同主技能，details=true 可查原始面板节选 |
+| local_compare | 1～8 份，按 code、可选 second_code、extra_codes 数组的顺序返回。swap_ring 仅用于单份输入。details=true 返回各段完整 Calcs 文本和摘要 |
 | frost_wall_example | 读内置历史数据，离线可用 |
 | damage_budget | 用你给出的窗口时间、有效命中次数、平均击中和可选总耗蓝做算术，不预测触发次数 |
 
@@ -86,6 +88,22 @@ Windows PowerShell 在解压目录执行。其他平台把下文 .venv/Scripts/p
 | 每秒回蓝 | 42.2 | 33.9 |
 
 这身为了提高单次命中不用换。要靠转冰改善冻结，下一步对比同一目标实际冻结次数和施法中断次数。输出变化可能来自冻结频率，即使平均击中完全一样。版本更新后以你复跑的结果为准。
+
+## 让 AI 帮你试几种改法
+
+能读写文件的 AI 可以直接改 XML 副本里的词缀、辅助、珠宝，再重算。比如把下面这段连同自己的 XML 给 AI。
+
+> 保留原档 A。分别从 A 复制三份，B 只改一条戒指上的冰冷抗性，C 只关闭冰环的一颗伤害辅助，D 只卸下一颗稀有珠宝。先逐份用 build_audit 和 A 核对改动，再用 local_compare 一次跑完四份，技能选 Ice Nova。按普通和冰灌注分开对比平均击中、冻结时间和每秒耗蓝，同时列出冰抗、护盾和冰冷一击线。缺项不要按零算。
+
+MCP 调用示意为 `local_compare(code=A, second_code=B, extra_codes=[C,D], skill="Ice Nova", details=True)`，这里的 A 到 D 是完整 XML 字符串。CLI 才直接接收本地文件路径。**工具不检查词缀是否合法**，还得核对词缀来源、互斥组、前后缀数量、属性需求和保留资源。不要改 XML 里的旧面板数字充当结果。
+
+摘要按页面实际提供的项目返回。看生存时把有效生命池（Effective Hit Pool）、五类最大可承受一击（Maximum Hit Taken）和持续伤害承受池（Effective DoT Pool）分开读。持续伤害承受池不能当成每秒回复。比较前核对敌人和战斗条件，缺失的数值可在 `details=true` 的 `calcs` 全文查找。
+
+也实测过修改 XML 副本当前天赋树的 `Tree/Spec@nodes`。在内置 70 级示例移除 39640 重新导入，普通冰墙的感电几率从显示 0% 变为不显示，两段平均击中仍是 90.2 和 88.3。这个例子只验证能重新读取，不能证明改点必定有效。要另外核对天赋路径、点数、升华及两组武器专精。
+
+## 怎样查触发组里的法术
+
+把 `skill` 填成法术的英文全名。用公开的 95 级冰法档实测，异常状态释放组里的彗星（`Comet`）、活动炸弹（`Living Bomb`）和霜焰组里的元素解放（`Elemental Discharge`）都能单独读取。每批比较一个技能，换技能另跑一批。目标要已启用、名称唯一，且能在 Calcs 下拉框选到并显示平均击中。页面上的触发频率和单技能秒伤不等于整套构筑的实战秒伤。
 
 ## 什么时候要自己搭模拟
 

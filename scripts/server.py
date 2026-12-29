@@ -109,8 +109,10 @@ def prepare(root,skill):
             for child in el:
                 child.tail="\n"+clean(child.tail or "")+"\n"
     if skill:
-        idx=[i for i,s in enumerate(groups(root),1) if s.find("Gem") is not None and s.find("Gem").get("nameSpec")==skill]
-        if len(idx)!=1: raise ValueError("Choose a unique primary skill name from inspect_pob2.")
+        idx=[i for i,s in enumerate(groups(root),1)
+             for gem in s.findall("Gem") if gem.get("nameSpec")==skill
+             and gem.get("enabled","true").lower()!="false"]
+        if len(idx)!=1: raise ValueError("Choose one unique enabled skill from inspect_pob2.")
         root.find("Build").set("mainSocketGroup",str(idx[0]))
     return root
 
@@ -118,25 +120,35 @@ build_audit, gem_variant, pob4agents_check, damage_budget = register(mcp, unpack
 
 @mcp.tool()
 async def local_compare(code:str, skill:str="Frost Wall", second_code:str="",
-                        swap_ring:Literal["","Ring 1","Ring 2"]="", details:bool=False)->dict:
-    """Read Solved Exile Calcs. Pass full export codes/XML or explicit user-provided public URLs (pobb.in/ID or experimental Solved Exile shares). Fetch links before warmup. Only the demo warms the web app, then block network before importing builds. No login or online fallback. Use either second_code or swap_ring. Check conditions using build_audit first. Direct hits only."""
+                        swap_ring:Literal["","Ring 1","Ring 2"]="", details:bool=False,
+                        extra_codes:list[str] | None=None)->dict:
+    """Read Solved Exile Calcs. Pass full export codes/XML or explicit user-provided public URLs (pobb.in/ID or experimental Solved Exile shares). Up to eight builds in input order: code, optional second_code, then extra_codes. Use swap_ring only with a single input. Fetch links before warmup. Only the demo warms the web app, then block network before importing builds. No login or online fallback. Check conditions using build_audit first. Direct hits only."""
     from isolated import compare
     global last
     if swap_ring and swap_ring not in ("Ring 1", "Ring 2"): raise ValueError("Invalid ring slot")
-    if second_code and swap_ring: raise ValueError("Use second_code or swap_ring, not both.")
+    if extra_codes is not None and not isinstance(extra_codes,list): raise ValueError("extra_codes must be a list.")
+    if (second_code or extra_codes) and swap_ring: raise ValueError("Use swap_ring only with one build.")
+    if 1+bool(second_code)+len(extra_codes or [])>8: raise ValueError("Compare at most eight builds at once.")
     if not code: raise ValueError("Provide a PoE2 build.")
     if not lock.acquire(False): return {"error":"A simulation is already running."}
     try:
         if time.monotonic()-last<6: return {"error":"Wait six seconds between runs."}
         last=time.monotonic()
         def inputs():
-            first=unpack(code)
-            result=[prepare(first,skill)]
+            from copy import deepcopy
+            sources=[code]+([second_code] if second_code else [])+(extra_codes or [])
+            cached={}
+            result=[]
+            for i,source in enumerate(sources,1):
+                try:
+                    if not isinstance(source,str): raise ValueError("Expected a build string.")
+                    if source not in cached:
+                        cached[source]=prepare(unpack(source),skill)
+                    result.append(deepcopy(cached[source]))
+                except ValueError as exc:
+                    raise ValueError(f"Build {i}: {exc}") from None
             if swap_ring:
-                other=ring_variant(encode(first),swap_ring)["pob_code"]
-                result.append(prepare(unpack(other),skill))
-            elif second_code:
-                other=encode(first) if code==second_code else second_code
+                other=ring_variant(encode(result[0]),swap_ring)["pob_code"]
                 result.append(prepare(unpack(other),skill))
             return result
         builds=await asyncio.to_thread(inputs)

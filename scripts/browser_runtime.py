@@ -7,11 +7,13 @@ from playwright.sync_api import sync_playwright
 
 def launch(p):
     channel = os.environ.get("SOLVED_EXILE_BROWSER", "chrome")
+    # Avoid a stalled multiplexed connection blocking the entire warm-up.
+    args = ["--disable-http2", "--disable-quic"]
     if channel == "chromium":
-        return p.chromium.launch(headless=True)
+        return p.chromium.launch(headless=True, args=args)
     if channel not in ("chrome", "msedge"):
         raise ValueError("Use chrome, msedge or chromium")
-    return p.chromium.launch(channel=channel, headless=True)
+    return p.chromium.launch(channel=channel, headless=True, args=args)
 
 
 @contextmanager
